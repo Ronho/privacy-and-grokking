@@ -4,15 +4,15 @@ import polars as pl
 SETUPS = {
     "GROK_MNIST_MSE_MLP": "(I) MLP (MSE) Grokking",
     "NO_GROK_MNIST_MSE_MLP": "(II) MLP (MSE) Baseline",
-    "GROK_MNIST_CE_MLP": "(III) MLP (CE) Grokking",
-    "NO_GROK_MNIST_CE_MLP": "(IV) MLP (CE) Baseline",
-    "GROK_MNIST_MSE_VIT": "(V) ViT (MSE) Grokking",
-    "NO_GROK_MNIST_MSE_VIT": "(VI) ViT (MSE) Baseline",
-    "GROK_MNIST_CE_VIT": "(VII) ViT (CE) Grokking",
-    "NO_GROK_MNIST_CE_VIT": "(VIII) ViT (CE) Baseline",
-    "GROK_MADD_CE_TRANSFORMER": "(IX) MADD (CE) Grokking",
+    "GROK_MNIST_MSE_VIT": "(III) ViT (MSE) Grokking",
+    "NO_GROK_MNIST_MSE_VIT": "(IV) ViT (MSE) Baseline",
+    "GROK_MADD_CE_TRANSFORMER": "(V) MADD (CE) Grokking",
+    "GROK_MNIST_CE_MLP": "(VI) MLP (CE) Grokking",
+    "NO_GROK_MNIST_CE_MLP": "(VII) MLP (CE) Baseline",
+    "GROK_MNIST_CE_VIT": "(VIII) ViT (CE) Grokking",
+    "NO_GROK_MNIST_CE_VIT": "(IX) ViT (CE) Baseline",
 }
-BATCHES = [list(SETUPS.keys())[:4], list(SETUPS.keys())[4:]]
+BATCHES = [list(SETUPS.keys())[:5], list(SETUPS.keys())[5:]]
 
 def setup():
     plt.style.use('./style.mplstyle')
