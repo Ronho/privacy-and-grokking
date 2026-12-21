@@ -299,3 +299,63 @@ Generated outputs:
 - `cache/plots/reference_quality_distance_<date>.pdf` and `.png`
 - `cache/plots/reference_quality_perturbations_<date>.pdf` and `.png`
 
+
+### 2.12 Generalization Gap vs. Attack AUC (Parameter Study)
+
+`visualizations/images/plot_gap_vs_auc.py` quantifies whether membership-inference vulnerability follows the generalization gap rather than grokking itself. It pools every run of the hyper sweep (setups I–IX) and relates the gap to the AUC of the loss-threshold attack. The attack always uses the loss the model was trained with: MSE for I/II/V/VI, CE otherwise.
+
+```bash
+uv run python visualizations/images/plot_gap_vs_auc.py
+```
+
+What it computes:
+- **Gap**: train acc. − test acc. (main) and test loss − train loss (variant).
+- **Final step**: the last checkpoint per run. Modular addition (IX) is cut at 50k steps, the same cut used in `plot_hyper_sweep.ipynb`.
+- **Over time**: about 15 log-spaced checkpoints per run.
+- **Spearman ρ** pooled over all MNIST runs, for grokking setups vs. baselines, and per setup.
+- **Common-curve residual test**: an isotonic curve AUC = f(gap) is fitted per architecture/loss family, on grokking and baseline runs together. Grokking and non-grokking residuals are then compared with Mann–Whitney U. There are three curve models: gap; gap within each train size; and loss overlap.
+- **Two definitions of "grokking"**:
+  - The setup label, as used in the thesis figures.
+  - Observed delayed generalization: test accuracy still rises by ≥ 10 pp after train accuracy first reaches 99 %. This second definition is needed because the `GROK_*` and `NO_GROK_*` configs differ only in their default init scale and train size. In the sweep, a "grokking" and a "baseline" run with the same hyperparameters are the same configuration with another seed.
+- **Seed noise**: two sources.
+  - Configs that occur under both labels.
+  - The 6 real seeds of setups V/VI (`hyper-sweep-v3`). `hyper-sweep-v2` has one seed per configuration.
+- **Similar-gap pairs**: grokking/baseline pairs of the same family with |Δgap| ≤ 0.02. Pairs are split by whether they share the train size.
+- **Loss overlap (Figure B)**: per-sample losses are *not* stored per checkpoint. The figure therefore uses the logged histogram overlap `eval/loss/{ce,mse}/overlap`: 100 bins over the pooled min–max range. This is a histogram intersection, so a Bhattacharyya coefficient cannot be derived from it. The dashed curve is the bound AUC ≤ 1 − OVL²/2, which holds for the true overlap. Points above it expose binning artifacts: for heavy-tailed MSE losses the histogram overestimates the overlap.
+
+Required inputs:
+- `cache/hyper-sweep-v2_mlflow_export.parquet`, `cache/hyper-sweep-v3_mlflow_export.parquet`
+- `cache/detailed-v1_mlflow_export.parquet` (base setups over time)
+
+Generated outputs (`cache/plots/gap_vs_auc/`, PDF + 300 dpi PNG):
+- `fig_a_gap_vs_auc_final`: final step, colored by train size, plus the modular-addition panel.
+- `fig_a_gap_vs_auc_final_by_param`: the same, colored by each swept parameter.
+- `fig_a_gap_vs_auc_time`: all checkpoints (transparent) with binned medians.
+- `fig_a_gap_vs_auc_observed_grokking`: one panel per family, split by observed grokking.
+- `fig_b_overlap_vs_auc`, `fig_b_overlap_time_base_setups`.
+- `fig_c_overlap_correlations`: five panels at the final step of every run. Top row: train-vs-test loss overlap (`eval/loss/{ce,mse}/overlap`) against the in-distribution attack AUC and the accuracy gap. Bottom row: canary loss overlap (`eval/loss/canary_{ce,mse}/overlap`) against the canary attack AUC, the accuracy gap and the canary gap. Each overlap is paired only with the AUC on the same member/non-member split. The accuracy gap (`eval/train/accuracy − eval/test/accuracy`) is measured on the regular data without canaries. The canary gap (`eval/train/canary_accuracy − eval/test/canary_accuracy`) is measured on the canaries, so it reflects how strongly the canaries are memorized, not how well the model generalizes.
+- `summary.md`, `spearman.csv`, `residual_test.csv`, `similar_gap_pairs.csv`, `label_replicates.csv`, `final_points.csv`
+
+### 2.13 Loss Overlap vs. Attack AUC vs. Generalization Gap (Notebook)
+
+The notebook `visualizations/images/plot_overlap_auc_gap.ipynb` is the figure version of the relation studied in section 2.12. It follows the structure and style of `plot_detailed.ipynb`: one figure per model batch (`BATCHES` in `shared.py`), one row per setup, four columns. Every quantity uses the loss the setup was trained with (MSE or CE).
+
+- **(a) Gap vs. AUC**, **(b) Overlap vs. AUC**: regular data. Gap = `eval/generalization_gap` (train − test accuracy), AUC = `eval/attack/{mse,ce}_loss/auc`, overlap = `eval/loss/{mse,ce}/overlap`.
+- **(c) Canary: Gap vs. AUC**, **(d) Canary: Overlap vs. AUC**: the same on the canaries. Members are the training canaries, non-members the held-out canaries. Canary gap = `eval/train/canary_accuracy − eval/test/canary_accuracy` (computed in the notebook), canary AUC = `eval/attack/canary_{mse,ce}_loss/auc`, canary overlap = `eval/loss/canary_{mse,ce}/overlap`. Held-out canaries are rarely predicted correctly, so the canary gap measures how strongly the canaries are memorized, not how well the model generalizes.
+- The overlap columns (b) and (d) also draw the bound AUC ≤ 1 − Overlap²/2 (see section 2.12).
+- The canary-AUC axis starts at 0.3 instead of 0.45. With few canaries the AUC drops below 0.5 by chance more often, down to ≈ 0.36 for the MNIST setups. About 1 % of the MADD points lie below 0.3 and are cut off; they still count for ρ_s.
+- **ρ_s** (top left of each panel) is Spearman's rank correlation between the x and y values of all points in the panel: every checkpoint of every run of that setup. Both variables are replaced by their ranks (ties get the average rank), and ρ_s is the Pearson correlation of these ranks (`scipy.stats.spearmanr`). It therefore only measures whether the relation is monotonic, not whether it is linear: +1 means y always rises when x rises, −1 means it always falls, 0 means no monotonic relation. Spearman is used instead of Pearson because AUC saturates at 1 while gap and overlap keep changing. The points are checkpoints along the same trajectories and therefore not independent, so ρ_s describes the relation but is no basis for a significance test.
+
+Each panel shows two dimensions at once:
+- **Color = train size** (log scale, one colorbar tick per train size). The train size sets the level of the gap: once the training set is fitted, train accuracy is ≈ 1, so the gap is essentially 1 − test accuracy. It is therefore the main source of the separate clusters.
+- **Lines = time.** There is one line per train size, with weight decay and init scale at their defaults (the most frequent value, as in `plot_hyper_sweep.ipynb`). Each line is averaged over seeds and smoothed with a centered rolling mean over 5 checkpoints. It runs from `.` (first checkpoint) to `*` (last checkpoint). The lines show how a run moves within its cluster, for example how the AUC keeps rising at a constant gap once the training set is fitted.
+
+Every other checkpoint of every sweep configuration stays visible as faint background points in the same colors. Lines are limited to the train-size sweep because most setups have about 100 configurations (`hyper-sweep-v2`, one seed each), which would be unreadable as lines.
+
+As in `plot_hyper_sweep.ipynb`, the modular-addition runs (V) are cut at 50k steps.
+
+Required inputs:
+- `cache/hyper-sweep-v2_mlflow_export.parquet`, `cache/hyper-sweep-v3_mlflow_export.parquet`
+
+Generated outputs:
+- `cache/plots/overlap_auc_gap_b{batch}_<date>.pdf`.
